@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistema de Facturación</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+</head>
+<body>
+
+  <div class="app">
+    <header class="top-bar">
+      <div class="logo">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+          <rect width="28" height="28" rx="8" fill="#1a56db"/>
+          <path d="M7 9h14M7 14h9M7 19h11" stroke="white" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span>FacturApp</span>
+      </div>
+      <button class="btn-config" onclick="openConfig()">⚙ Configuración</button>
+    </header>
+
+    <main class="container">
+      <div class="tabs">
+        <button class="tab active" data-tab="form" onclick="switchTab('form')">📝 Nueva factura</button>
+        <button class="tab" data-tab="preview" onclick="switchTab('preview')">👁 Vista previa</button>
+        <button class="tab" data-tab="agent" onclick="switchTab('agent')">🤖 Agente de envío</button>
+      </div>
+
+      <!-- ═══ FORMULARIO ═══ -->
+      <section class="tab-section active" id="sec-form">
+        <div class="card">
+          <h2 class="card-title">Datos del cliente</h2>
+          <div class="form-grid">
+            <div class="field">
+              <label for="f-name">Nombre completo *</label>
+              <input type="text" id="f-name" placeholder="Ej: María García" oninput="syncPreview()">
+            </div>
+            <div class="field">
+              <label for="f-email">Correo electrónico *</label>
+              <input type="email" id="f-email" placeholder="cliente@correo.com" oninput="syncPreview()">
+            </div>
+            <div class="field full">
+              <label for="f-addr">Dirección</label>
+              <input type="text" id="f-addr" placeholder="Av. Principal 123, Lima, Perú" oninput="syncPreview()">
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Datos de la factura</h2>
+          <div class="form-grid">
+            <div class="field">
+              <label for="f-company">Empresa emisora</label>
+              <input type="text" id="f-company" placeholder="Mi Empresa S.A.C." oninput="syncPreview()">
+            </div>
+            <div class="field">
+              <label for="f-invnum">Número de factura</label>
+              <input type="text" id="f-invnum" placeholder="FAC-001" oninput="syncPreview()">
+            </div>
+            <div class="field">
+              <label for="f-date">Fecha</label>
+              <input type="date" id="f-date" oninput="syncPreview()">
+            </div>
+            <div class="field">
+              <label for="f-tax">IGV / Impuesto (%)</label>
+              <input type="number" id="f-tax" value="18" min="0" max="100" oninput="syncPreview()">
+            </div>
+            <div class="field full">
+              <label for="f-notes">Notas / Condiciones de pago</label>
+              <input type="text" id="f-notes" placeholder="Ej: Pago a 30 días. Gracias por su preferencia." oninput="syncPreview()">
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="items-header">
+            <h2 class="card-title" style="margin:0">Productos / Servicios</h2>
+            <button class="btn-outline" onclick="addItem()">+ Agregar ítem</button>
+          </div>
+          <div class="items-cols">
+            <span>Descripción</span><span>Cantidad</span><span>Precio unit.</span><span>Subtotal</span><span></span>
+          </div>
+          <div id="items-list"></div>
+          <div class="totals-box">
+            <div class="total-row"><span>Subtotal</span><span id="t-sub">S/ 0.00</span></div>
+            <div class="total-row"><span>IGV (<span id="t-taxlabel">18</span>%)</span><span id="t-tax">S/ 0.00</span></div>
+            <div class="total-row grand"><span>Total</span><span id="t-total">S/ 0.00</span></div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn-outline" onclick="clearForm()">Limpiar formulario</button>
+          <button class="btn-outline" onclick="switchTab('preview')">👁 Vista previa</button>
+          <button class="btn-primary" onclick="goAgent()">🤖 Enviar con agente IA</button>
+        </div>
+      </section>
+
+      <!-- ═══ PREVIEW ═══ -->
+      <section class="tab-section" id="sec-preview">
+        <div id="invoice-render"></div>
+        <div class="actions">
+          <button class="btn-outline" onclick="switchTab('form')">← Editar</button>
+          <button class="btn-outline" onclick="downloadPDF()">⬇ Descargar PDF</button>
+          <button class="btn-primary" onclick="goAgent()">🤖 Enviar con agente IA</button>
+        </div>
+      </section>
+
+      <!-- ═══ AGENTE ═══ -->
+      <section class="tab-section" id="sec-agent">
+        <div class="card">
+          <div class="agent-status-bar" id="agent-bar">
+            <span class="dot" id="agent-dot"></span>
+            <span id="agent-status">Agente en reposo — haz clic en "Ejecutar" cuando el formulario esté listo</span>
+          </div>
+
+          <div class="log-header">
+            <span>📋 Registro del agente</span>
+            <button class="btn-sm" onclick="clearLog()">Limpiar</button>
+          </div>
+          <div class="log-box" id="agent-log">
+            <div class="log-line muted">Esperando instrucciones...</div>
+          </div>
+
+          <div class="actions" style="margin-top:1rem">
+            <button class="btn-outline" onclick="switchTab('form')">← Volver</button>
+            <button class="btn-primary" id="btn-run" onclick="runAgent()">🚀 Ejecutar agente</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ═══ MODAL CONFIGURACIÓN ═══ -->
+  <div class="modal-overlay" id="modal-config" onclick="closeConfigOutside(event)">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>⚙ Configuración</h3>
+        <button class="btn-close" onclick="closeConfig()">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="config-section-title">📧 EmailJS — Envío de correos</p>
+        <div class="field">
+          <label>Service ID</label>
+          <input type="text" id="cfg-service" placeholder="service_xxxxxxx">
+        </div>
+        <div class="field">
+          <label>Template ID</label>
+          <input type="text" id="cfg-template" placeholder="template_xxxxxxx">
+        </div>
+        <div class="field">
+          <label>Public Key</label>
+          <input type="text" id="cfg-pubkey" placeholder="Tu public key de EmailJS">
+        </div>
+        <div class="info-box">
+          <strong>¿Cómo configurar EmailJS?</strong><br>
+          1. Regístrate gratis en <a href="https://emailjs.com" target="_blank">emailjs.com</a><br>
+          2. Conecta tu cuenta Gmail u Outlook<br>
+          3. Crea un template con estas variables:<br>
+          <code>{{to_name}}</code> <code>{{to_email}}</code> <code>{{invoice_number}}</code> <code>{{company}}</code> <code>{{total}}</code> <code>{{invoice_html}}</code><br>
+          4. Pega el Service ID, Template ID y Public Key aquí
+        </div>
+
+        <p class="config-section-title" style="margin-top:1.5rem">🤖 Claude AI — Redacción automática</p>
+        <div class="field">
+          <label>API Key de Anthropic</label>
+          <input type="password" id="cfg-apikey" placeholder="sk-ant-...">
+        </div>
+        <div class="info-box" style="border-left-color:#22c55e">
+          Tu API key se usa solo en tu navegador para que el agente redacte el correo automáticamente. Sin ella, el agente opera en modo simulado.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-outline" onclick="closeConfig()">Cancelar</button>
+        <button class="btn-primary" onclick="saveConfig()">💾 Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
